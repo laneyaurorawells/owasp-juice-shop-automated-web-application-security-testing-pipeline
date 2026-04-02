@@ -114,13 +114,18 @@
 | Upload malicious SVG file                                      | ✅      | 500 error & information disclosure, Error: Illegal file type                                                       |
 
 #### Request 3: POST http://127.0.0.1:3000/profile
-| Test                                                | Result | Suspicious Notes |
-| :-------------------------------------------------- | :----- | :--------------- |
-| username as empty string ""                         | ❌      | N/A              |
-| username as null                                    | ❌      | N/A              |
-| username field missing                              | ❌      | N/A              |
-| username with special characters (`Hello 世界 😊 🚀`) | ❌      | N/A              |
-| username super long                                 |        |                  |
+| Test                                                                            | Result | Suspicious Notes                                                |
+| :------------------------------------------------------------------------------ | :----- | :-------------------------------------------------------------- |
+| username as empty string ""                                                     | ❌      | N/A                                                             |
+| username as null                                                                | ❌      | N/A                                                             |
+| username field missing                                                          | ❌      | N/A                                                             |
+| username with special characters (`Hello 世界 😊 🚀`)                             | ❌      | N/A                                                             |
+| username super long                                                             | ✅      | Oversized JWT, Cause HTTP `431 Request Header Fields Too Large` |
+| craft username as ````<br>");users=null;\\")<br>```` after static code analysis | ✅      | The chatbot no longer replies                                   |
+| CSRF check                                                                      | ❌      | N/A                                                             |
+| Content-Type: application/json                                                  | ✅      | return 200 ok                                                   |
+| Without Token Cookie (logout)                                                   | ✅      | Logout Does Not Revoke Authentication Token                     |
+| mass assignment                                                                 | ❌      | N/A                                                             |
 
 
 #### Module: Product Discovery & Shopping Workflow (GET /rest/products/search?q=)
@@ -276,22 +281,22 @@
 
 
 #### Request 8: POST /rest/basket/{id}/checkout
-| Test | Result | Suspicious Notes |
-|:---|:---|:---|
-| Without Authorization Header | ❌ | 401 Unauthorized |
-| Without Cookie | ❌ | N/A |
-| IDOR | ✅  | Can checkout other user's basket by modifying basket id |
-| Checkout the same basket twice the second request behavior | ✅  | Get different order confirmation number each time |
-| Content-Type: application/x-www-form-urlencoded | ✅ | Success too |
-| String basket id | ✅  | 500 error & information disclosure |
-| Array basket id | ✅  | 500 error & information disclosure |
-| Path traversal id | ✅  | 500 error & information disclosure |
-| Empty String basket id | ✅  | 500 error & information disclosure |
-| Negative String id | ✅  | 500 error & information disclosure |
-| Decimal String id | ✅  | 500 error & information disclosure |
-| Large String id | ✅  | 500 error & information disclosure |
-| Scientific notation id (1e3) | ✅  | 500 error & information disclosure |
-| Method Tampering | ❌ | N/A |
+| Test                                                       | Result | Suspicious Notes                                        |
+| :--------------------------------------------------------- | :----- | :------------------------------------------------------ |
+| Without Authorization Header                               | ❌      | 401 Unauthorized                                        |
+| Without Cookie                                             | ❌      | N/A                                                     |
+| IDOR                                                       | ✅      | Can checkout other user's basket by modifying basket id |
+| Checkout the same basket twice the second request behavior | ✅      | Get different order confirmation number each time       |
+| Content-Type: application/x-www-form-urlencoded            | ✅      | Success too                                             |
+| String basket id                                           | ✅      | 500 error & information disclosure                      |
+| Array basket id                                            | ✅      | 500 error & information disclosure                      |
+| Path traversal id                                          | ✅      | 500 error & information disclosure                      |
+| Empty String basket id                                     | ✅      | 500 error & information disclosure                      |
+| Negative String id                                         | ✅      | 500 error & information disclosure                      |
+| Decimal String id                                          | ✅      | 500 error & information disclosure                      |
+| Large String id                                            | ✅      | 500 error & information disclosure                      |
+| Scientific notation id (1e3)                               | ✅      | 500 error & information disclosure                      |
+| Method Tampering                                           | ❌      | N/A                                                     |
 
 
 #### Module: Privacy & Data Rights
@@ -299,6 +304,13 @@
 
 
 #### Module: Customer Interaction & Support
+
+#### Request 1: POST /api/Feedbacks
+
+| Test                         | Result | Suspicious Notes |
+| :--------------------------- | :----- | :--------------- |
+| Without Authorization Header | ❌      | 401 Unauthorized |
+
 
 
 #### Module: Public Content & Marketing Features
@@ -312,4 +324,15 @@
 
 #### Module: File Storage & Auxiliary Services
 
+#### Request 1: GET /ftp/
 
+| Test                                                                    | Result | Suspicious Notes                                                          |     |
+| :---------------------------------------------------------------------- | :----- | :------------------------------------------------------------------------ | --- |
+| Access `/ftp/` without authentication                                   | ✅      | Directory listing is exposed to unauthenticated users                     |     |
+| Access `/ftp/` without token cookie                                     | ✅      | No access control enforced on FTP directory listing                       |     |
+| Enumerate files from directory listing                                  | ✅      | Internal file names and structure are disclosed                           |     |
+| Direct access to exposed sensitive file (`incident-support.kdbx`)       | ✅      | Sensitive credential database file is downloadable                        |     |
+| Access backup file via encoded null byte (`.bak%2500.md`)               | ✅      | File extension restriction can be bypassed                                |     |
+| Access internal rule/config file via encoded null byte (`.yml%2500.md`) | ✅      | Internal detection/security rule file is exposed                          |     |
+| Access arbitrary non-`.md` file via encoded null byte (`.gg%2500.md`)   | ✅      | Bypass is generic and not limited to a single file type                   |     |
+| CSRF relevance check                                                    | N/A    | Endpoint is publicly accessible; CSRF is not the primary security concern |     |

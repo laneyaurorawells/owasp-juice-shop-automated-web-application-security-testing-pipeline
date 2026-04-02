@@ -2124,6 +2124,291 @@ if (!USERNAME_REGEX.test(username)) {
 
 ---
 
+### F-018 — Improper Session Invalidation Allows Continued Authenticated Actions After Logout
+
+**Severity:** High  
+**OWASP Top 10:** A07:2021 – Identification and Authentication Failures  
+**OWASP API Top 10:** API2:2023 – Broken Authentication  
+**CWE:** CWE-613 – Insufficient Session Expiration  
+**Affected Component:** POST /profile, Logout Functionality
+
+### Description
+
+The application does not properly invalidate authentication tokens upon user logout.
+
+After a user logs out, the `token` cookie remains present in the browser and continues to be accepted by the backend for authenticated requests. As a result, previously issued authentication tokens remain valid and can still be used to perform sensitive operations.
+
+This behavior indicates that logout only affects the client-side state and does not revoke or invalidate the server-side authentication context associated with the token.
+
+### Impact
+
+An attacker or user can continue to perform authenticated actions even after logout, including:
+
+- Modifying user profile data
+- Performing other authenticated operations
+- Maintaining access using stale session tokens
+
+This leads to:
+
+- Broken session management
+- Increased risk of session hijacking
+- Violation of expected security boundaries after logout
+
+### Proof of Concept (PoC)
+
+1. Authenticate as a normal user.
+
+2. Update the username via:
+```
+POST /profile  
+Content-Type: application/json
+
+{"username":"beforeLogout"}
+```
+
+3. Logout from the application.
+
+4. Without clearing cookies, issue the following request from the browser (or repeat action via UI):
+
+```
+POST /profile  
+Content-Type: application/json
+
+{"username":"afterLogout"}
+```
+
+
+5. Observe that the request succeeds (HTTP 200) and the username is updated.
+
+6. Re-authenticate and verify:
+
+- The username has been changed to `afterLogout`
+- This confirms the action succeeded after logout
+
+### Technical Analysis
+
+The application relies on a JWT token stored in a browser cookie for authentication.
+
+Observed behavior:
+
+- Logout does not remove or invalidate the `token` cookie
+- The backend continues to accept the same token after logout
+- No token revocation, blacklist, or expiration enforcement is applied upon logout
+
+As a result:
+
+- The authentication token remains valid beyond the intended session lifecycle
+- Sensitive endpoints such as `/profile` continue to trust stale tokens
+
+### Root Cause
+
+- Authentication tokens are not invalidated on logout
+- No server-side session revocation mechanism is implemented
+- The application relies solely on client-side logout behavior
+- Backend does not verify token validity against a revocation list or session state
+### Remediation
+
+- Invalidate tokens on logout (e.g., maintain a token blacklist or session store)
+- Ensure tokens are removed from the client (e.g., `Set-Cookie` with expiration)
+- Enforce short-lived tokens with proper expiration checks
+- Implement token rotation and session tracking where applicable
+
+Example:
+```
+Set-Cookie: token=; HttpOnly; Secure; SameSite=Strict; Max-Age=0
+```
+
+- Validate token validity against server-side session state when processing sensitive requests
+
+### References
+
+- OWASP Top 10: A07:2021 – Identification and Authentication Failures  
+- OWASP API Security Top 10: API2:2023 – Broken Authentication  
+- CWE-613 – Insufficient Session Expiration  
+- OWASP Session Management Cheat Sheet  
+
+---
+
+### F-019 — Public FTP Directory Listing Exposes Sensitive Files Including Credential Database
+
+**Severity:** High  
+**OWASP Top 10:** A05:2021 – Security Misconfiguration  
+**OWASP API Top 10:** API8:2023 – Security Misconfiguration  
+**CWE:** CWE-548 – Exposure of Information Through Directory Listing  
+**Affected Component:** GET /ftp/
+
+### Description
+
+The application exposes a publicly accessible `/ftp/` endpoint that allows directory listing without authentication.
+
+When accessing this endpoint, the server returns a full directory index containing internal files and folders. The directory includes sensitive artifacts such as backup files, configuration files, and a KeePass credential database (`.kdbx`).
+
+No authentication or authorization is required to access or enumerate these files.
+
+### Impact
+
+An attacker can:
+
+- Enumerate internal file structure
+- Identify sensitive files such as backups and configuration artifacts
+- Download exposed files including credential storage databases
+- Perform offline analysis on retrieved files
+
+The exposure of a `.kdbx` file (KeePass database) significantly increases risk, as it may contain credentials that can be brute-forced offline.
+
+This may lead to:
+
+- Credential disclosure
+- Unauthorized system access
+- Further compromise of internal systems
+
+### Proof of Concept (PoC)
+
+1. Send request:
+```
+GET /ftp/
+```
+2. Observe:  
+  
+- HTTP 200 OK  
+- Directory listing returned  
+  
+3. Example exposed files:
+```
+/ftp/incident-support.kdbx  
+/ftp/coupons_2013.md.bak  
+/ftp/suspicious_errors.yml  
+/ftp/package-lock.json.bak
+```
+
+4. Direct file access:
+```
+GET /ftp/incident-support.kdbx
+```
+
+
+- File successfully downloaded
+- No authentication required
+
+### Technical Analysis
+
+The server is configured to allow directory indexing on the `/ftp/` path without access control.
+
+Sensitive files are stored in a publicly accessible directory and can be retrieved directly via predictable URLs.
+
+No authentication, authorization, or filtering mechanisms are applied to restrict access.
+
+### Root Cause
+
+- Directory listing enabled in server configuration
+- Sensitive files stored in publicly accessible path
+- Lack of authentication and authorization controls on `/ftp/`
+
+### Remediation
+
+- Disable directory listing on the server
+- Restrict access to `/ftp/` with proper authentication
+- Move sensitive files outside public web directories
+- Ensure credential stores and backups are never publicly accessible
+
+### References
+
+- OWASP Top 10: A05:2021 – Security Misconfiguration  
+- CWE-548 – Exposure of Information Through Directory Listing  
+
+---
+
+### F-020 — File Access Control Bypass via Encoded Null Byte Injection Allows Retrieval of Restricted Files
+
+**Severity:** High  
+**OWASP Top 10:** A05:2021 – Security Misconfiguration  
+**OWASP API Top 10:** API8:2023 – Security Misconfiguration  
+**CWE:** CWE-20 – Improper Input Validation  
+**Affected Component:** GET /ftp/*
+
+### Description
+
+The application improperly validates file paths under the `/ftp/` endpoint, allowing attackers to bypass file extension restrictions using encoded null byte injection (`%2500`).
+
+By appending `%2500.md` to file names, the backend validation logic is bypassed, enabling access to files that would otherwise be restricted based on extension checks.
+
+This results in unauthorized access to sensitive internal files of various types.
+
+### Impact
+
+An attacker can:
+
+- Bypass file extension validation controls
+- Access restricted file types such as `.bak`, `.yml`, `.json`, and arbitrary extensions
+- Retrieve internal configuration, backup data, and security-related files
+- Analyze internal detection mechanisms to craft further attacks
+
+This leads to:
+
+- Exposure of sensitive internal data
+- Increased likelihood of further exploitation
+- Breakdown of file access control mechanisms
+
+### Proof of Concept (PoC)
+
+1. Request a restricted file using encoded null byte:
+```
+GET /ftp/coupons_2013.md.bak%2500.md
+```
+
+2. Observe:  
+  
+- HTTP 200 OK  
+- Backup file content returned  
+  
+3. Additional successful examples:
+```
+GET /ftp/package-lock.json.bak%2500.md  
+GET /ftp/suspicious_errors.yml%2500.md  
+GET /ftp/eastere.gg%2500.md
+```
+
+4. All requests successfully return file content, demonstrating bypass is generic.
+
+### Technical Analysis
+
+The application likely performs file validation using extension checks such as:
+```
+if (filename.endsWith('.md'))
+```
+However, due to improper handling of encoded input:
+```
+%2500 → decoded to %00 (null byte)
+```
+The effective file path is truncated at the null byte, allowing access to unintended file types.
+
+This results in a mismatch between validation logic and actual file resolution.
+
+### Root Cause
+
+- Improper input validation on file paths
+- Failure to normalize or sanitize encoded input
+- Reliance on extension-based access control
+- Lack of secure file handling mechanisms
+
+### Remediation
+
+- Properly decode and normalize all input before validation
+- Reject requests containing null bytes or encoded variants
+- Avoid relying solely on file extensions for access control
+- Implement strict allowlists for accessible files
+- Use secure file serving mechanisms with explicit mapping
+
+### References
+
+- OWASP Top 10: A05:2021 – Security Misconfiguration  
+- CWE-20 – Improper Input Validation  
+- OWASP Input Validation Cheat Sheet  
+
+---
+
+
+
 
 ## ** 5. Observations **
 
