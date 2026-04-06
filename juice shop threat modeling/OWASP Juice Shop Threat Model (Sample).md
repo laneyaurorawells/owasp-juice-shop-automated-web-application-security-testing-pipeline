@@ -163,19 +163,20 @@ All data crossing these boundaries must be validated and protected.
 
 ```
 User → Login Request (Frontend - Angular) → Backend API (Node.js / Express) 
- User Session Established ← JWT Token Issued ← Database (User Credentials Verification) 
+ 
+JWT Token Issued ← Database (User Credentials Verification) ←
+
+ → User Session Established 
 ```
 
 ### Product Browsing Flow
-```
 
-```
 ```
 User → Frontend (Product Search) → Backend API → Database (Product Query)
                        Displayed to User ← Product Results Returned ←
 ```
 
-Add Products to Basket Flow
+### Add Products to Basket Flow
 ```
 User → Frontend (Add Product to Basket) → Backend API (Basket Update Request)   
                                 Updated Basket Returned ← Database ←
@@ -193,10 +194,10 @@ User → Frontend (Submit Checkout Request with Address, Delivery Method, Paymen
                         ← Order Confirmation Returned ←
 ```
 
-Customer Submit Feedback Flow
+### Customer Submit Feedback Flow
 
 ```
-ser → Frontend (Customer Feedback Page) → Backend API (Customer Feedback Update Request) 
+User → Frontend (Customer Feedback Page) → Backend API (Customer Feedback Update Request) 
                               Updated Feedback Returned ← Database ←
 ```
 ---
@@ -216,15 +217,49 @@ STRIDE categories:
 
 ---
 
-## Authentication System
+## Authentication & Session Management
 
-| STRIDE Category | Threat |
-|---|---|
-| Spoofing | Credential stuffing attacks |
-| Tampering | Manipulation of JWT tokens |
-| Repudiation | Lack of login activity logging |
-| Information Disclosure | User enumeration through login error messages |
-| Denial of Service | Brute force login attempts |
+```
+User → Login Request (Frontend - Angular) → Backend API (Node.js / Express) 
+ 
+JWT Token Issued ← Database (User Credentials Verification) ←
+
+ → User Session Established 
+```
+
+Boundary 1: User → Frontend (What users can control? )
+- username
+- password
+- 2FA
+
+| Possible Vulnerabilities | Possible Impact                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------- |
+| XSS                      | Spoofing, Repudiation, Tampering, Information Disclosure, Elevation of Privilege |
+| username enumeration     | Spoofing, Repudiation, Tampering, Information Disclosure, Elevation of Privilege |
+| Brute Force Login        | Spoofing, Repudiation, Tampering, Information Disclosure, Elevation of Privilege |
+| Weak password            | Spoofing, Repudiation, Tampering, Information Disclosure, Elevation of Privilege |
+| Rate Limiting/ Locking   | Denial of Service                                                                |
+| 2FA bypass               | Spoofing, Repudiation, Tampering, Information Disclosure, Elevation of Privilege |
+| SQLI                     | Spoofing, Repudiation, Tampering, Information Disclosure, Elevation of Privilege |
+
+Boundary 2: Frontend  → Backend (Which part of a request can be modified?)
+- http request header
+- http request body
+- http request token
+
+| Possible Vulnerabilities            |                                                                      | Possible Impact                                           |
+| ----------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------- |
+| SQL Injection                       | {  <br>"username": "' OR 1=1 --",  <br>"password": "anything"  <br>} | Tampering, Information Disclosure, Elevation of Privilege |
+| Authentication Bypass               |                                                                      | Spoofing, Elevation of Privilege                          |
+| request tampering / mass assignment | role=admin                                                           | Tampering, Elevation of Privilege                         |
+
+| STRIDE Category        | Threat                                         |
+| ---------------------- | ---------------------------------------------- |
+| Spoofing               | Credential stuffing attacks                    |
+| Tampering              | Manipulation of JWT tokens                     |
+| Repudiation            | Lack of login activity logging                 |
+| Information Disclosure | User enumeration through login error messages  |
+| Denial of Service      | Brute force login attempts                     |
 | Elevation of Privilege | Broken access control enabling role escalation |
 
 ---

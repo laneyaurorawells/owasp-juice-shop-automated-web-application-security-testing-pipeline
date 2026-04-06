@@ -656,7 +656,124 @@ An attacker who knows a user's old password can:
 
 ---
 
-### F-008 — User Creation and Authentication Vulnerabilities Related to Email Field
+### F-008 — Mass Assignment in User Registration Allows Creation of Administrator Account
+
+**Severity:** High  
+**OWASP Top 10:** A01:2021 – Broken Access Control  
+**OWASP API Top 10:** API3:2023 – Broken Object Property Level Authorization  
+**CWE:** CWE-915 – Improperly Controlled Modification of Dynamically-Determined Object Attributes  
+**Affected Component:** POST /api/Users/  
+
+### Description
+
+The `/api/Users/` endpoint is vulnerable to Mass Assignment. The application accepts and persists client-supplied object properties that should not be user-controllable, including sensitive attributes such as `role`.
+
+Testing confirmed that an attacker can include `"role":"admin"` in the request body during user registration. The server processes this input without validation and creates a new user account with administrative privileges.
+
+The application appears to bind request body parameters directly to the underlying user model without enforcing a strict allowlist of permitted fields. As a result, attacker-controlled input can override internal attributes that should only be set by the server.
+
+This behavior indicates a lack of proper object property-level authorization and insufficient input validation for sensitive fields.
+
+### Impact
+
+An attacker can escalate privileges by creating an administrator account during registration.
+
+Potential risks include:
+
+- Unauthorized creation of administrative accounts  
+- Full access to privileged functionality  
+- Unauthorized access to sensitive data  
+- Complete compromise of application integrity and trust boundaries  
+
+If administrative endpoints are accessible, this may lead to full application takeover.
+
+### Proof of Concept (PoC)
+
+Request:
+
+```http
+POST /api/Users/ HTTP/1.1
+Host: 127.0.0.1:3000
+Content-Type: application/json
+
+{
+  "email":"cccshanshan@gmail.com",
+  "password":"33baobao",
+  "passwordRepeat":"33baobao",
+  "securityQuestion":{
+    "id":2,
+    "question":"Mother's maiden name?",
+    "createdAt":"2026-04-01T18:11:58.810Z",
+    "updatedAt":"2026-04-01T18:11:58.810Z"
+  },
+  "securityAnswer":"zhang",
+  "role":"admin"
+}
+```
+Observed response:
+```
+HTTP/1.1 201 Created  
+  
+{  
+	"status":"success",  
+	"data":{  
+	"id":25,  
+	"email":"cccshanshan@gmail.com",  
+	"role":"admin",  
+	"profileImage":"/assets/public/images/uploads/defaultAdmin.png",  
+	"isActive":true  
+	}  
+}
+```
+This confirms that the server accepts attacker-controlled privileged attributes and creates an administrator account.
+
+### Technical Analysis
+
+The backend likely performs direct object binding from request input to the user model, such as:
+
+```
+User.create(req.body)
+```
+
+This pattern allows any client-supplied fields to be persisted unless explicitly filtered.
+
+Because no allowlist validation is enforced, sensitive attributes such as `role` can be overridden by user input.
+### Root Cause
+
+- Missing allowlist validation for user-controlled input
+- Direct binding of request body to data model
+- Lack of object property-level authorization
+- Failure to restrict modification of sensitive attributes
+### Remediation
+
+Implement strict server-side validation and allowlisting for user registration:
+
+- Only accept explicitly defined fields (e.g., email, password, security answer)
+- Reject or ignore sensitive fields such as `role`, `isActive`, `deletedAt`, etc.
+- Avoid directly binding request bodies to ORM/model objects
+- Assign privileged attributes (e.g., roles) exclusively on the server side
+- Implement schema validation for all incoming data
+
+Example approach:
+```
+const userInput = {  
+  email: req.body.email,  
+  password: req.body.password,  
+  securityAnswer: req.body.securityAnswer,  
+  securityQuestionId: req.body.securityQuestion?.id  
+}
+```
+
+### References
+
+- OWASP Top 10: A01:2021 – Broken Access Control
+- OWASP API Security Top 10: API3:2023 – Broken Object Property Level Authorization
+- CWE-915 – Improperly Controlled Modification of Dynamically-Determined Object Attributes
+- OWASP Mass Assignment Cheat Sheet
+
+---
+
+### F-009 — User Creation and Authentication Vulnerabilities Related to Email Field
 
 **Severity:** Critical  
 **OWASP Top 10:**  
@@ -757,7 +874,7 @@ All actions succeed and are not traceable due to missing email.
 
 ---
 
-### F-009 — Chained Vulnerability: Anonymous Account Creation Without Email/Password + SQL Injection + IDOR Allow Checkout of Other Users’ Baskets
+### F-010 — Chained Vulnerability: Anonymous Account Creation Without Email/Password + SQL Injection + IDOR Allow Checkout of Other Users’ Baskets
 
 **Severity:** Critical  
 **OWASP Top 10:**  
@@ -886,7 +1003,7 @@ Result:
 
 ---
 
-### F-010 — DOM-Based Cross-Site Scripting (XSS) in Search Function Allows JWT Theft and Full Account Takeover
+### F-011 — DOM-Based Cross-Site Scripting (XSS) in Search Function Allows JWT Theft and Full Account Takeover
 
 **Severity:** Critical  
 
@@ -1063,7 +1180,7 @@ innerHTML
 
 ---
 
-### F-011 — SQL Injection in Product Search Endpoint Enables Database Enumeration and Data Extraction
+### F-012 — SQL Injection in Product Search Endpoint Enables Database Enumeration and Data Extraction
 
 **Severity:** High  
 **OWASP Top 10:** A03:2021 – Injection     
@@ -1221,7 +1338,7 @@ ORDER BY name
 
 ---
 
-### F-012 — Account Impersonation via SQL Injection and Review Manipulation
+### F-013 — Account Impersonation via SQL Injection and Review Manipulation
 
 **Severity:** Critical  
 **OWASP Top 10:** A01:2021 – Broken Access Control / A03:2021 – Injection  
@@ -1299,8 +1416,6 @@ OFFSET 1 → login as user1
 OFFSET 2 → login as user2
 ```
 
----
-
 #### Step 2 — Use Victim Session to Post Review
 
 Using the obtained session cookie:
@@ -1346,7 +1461,7 @@ To mitigate this vulnerability chain:
 
 ---
 
-### F-013 — Insecure Direct Object Reference (IDOR) on Basket Endpoint
+### F-014 — Insecure Direct Object Reference (IDOR) on Basket Endpoint
 
 **Severity:** Medium  
 **OWASP Top 10:** A01:2021 – Broken Access Control  
@@ -1447,7 +1562,7 @@ Recommended measures:
 - OWASP IDOR Prevention Cheat Sheet
 
 ---
-### F-014 — Improper Input Validation in Basket Item Quantity
+### F-015 — Improper Input Validation in Basket Item Quantity
 
 **Severity:** High  
 **OWASP Top 10:** A04:2021 – Insecure Design  
@@ -1763,7 +1878,7 @@ Additional recommendations:
 
 ---
 
-### F-015 — Broken Object Level Authorization in Basket Item Deletion (IDOR)
+### F-016 — Broken Object Level Authorization in Basket Item Deletion (IDOR)
 
 **Severity:** High  
 **OWASP Top 10:** A01:2021 – Broken Access Control  
@@ -1840,7 +1955,7 @@ Additional recommendations:
 
 ---
 
-### F-016 — Persistent Account Corruption via Oversized Username Leading to Oversized JWT and Cross-Feature Application Errors
+### F-017 — Persistent Account Corruption via Oversized Username Leading to Oversized JWT and Cross-Feature Application Errors
 
 **Severity:** High  
 **OWASP Top 10:** A03:2021 – Injection (Input Validation Failure)  
@@ -1971,7 +2086,7 @@ Additional recommendations:
 
 ---
 
-### F-017 — Persistent Chatbot Denial of Service via Unsafe Username Injection into VM Execution Context
+### F-018 — Persistent Chatbot Denial of Service via Unsafe Username Injection into VM Execution Context
 
 **Severity:** High  
 **OWASP Top 10:** A03:2021 – Injection  
@@ -2124,7 +2239,7 @@ if (!USERNAME_REGEX.test(username)) {
 
 ---
 
-### F-018 — Improper Session Invalidation Allows Continued Authenticated Actions After Logout
+### F-019 — Improper Session Invalidation Allows Continued Authenticated Actions After Logout
 
 **Severity:** High  
 **OWASP Top 10:** A07:2021 – Identification and Authentication Failures  
@@ -2229,7 +2344,7 @@ Set-Cookie: token=; HttpOnly; Secure; SameSite=Strict; Max-Age=0
 
 ---
 
-### F-019 — Public FTP Directory Listing Exposes Sensitive Files Including Credential Database
+### F-020 — Public FTP Directory Listing Exposes Sensitive Files Including Credential Database
 
 **Severity:** High  
 **OWASP Top 10:** A05:2021 – Security Misconfiguration  
@@ -2318,7 +2433,7 @@ No authentication, authorization, or filtering mechanisms are applied to restric
 
 ---
 
-### F-020 — File Access Control Bypass via Encoded Null Byte Injection Allows Retrieval of Restricted Files
+### F-021 — File Access Control Bypass via Encoded Null Byte Injection Allows Retrieval of Restricted Files
 
 **Severity:** High  
 **OWASP Top 10:** A05:2021 – Security Misconfiguration  
@@ -2407,7 +2522,180 @@ This results in a mismatch between validation logic and actual file resolution.
 
 ---
 
+### F-022 — Cross-Site Request Forgery (CSRF) on Profile Endpoint Allows Unauthorized Username Modification
 
+**Severity:** Medium  
+**OWASP Top 10:** A01:2021 – Broken Access Control  
+**CWE:** CWE-352 – Cross-Site Request Forgery (CSRF)  
+**Affected Component:** POST /profile  
+
+### Description
+
+The `/profile` endpoint is vulnerable to Cross-Site Request Forgery (CSRF). The application allows state-changing requests (e.g., updating username) to be performed without requiring any anti-CSRF protection such as CSRF tokens or SameSite cookie enforcement.
+
+Testing confirmed that an attacker-controlled page hosted on a different origin can trigger a POST request to `/profile`, and the victim's browser automatically includes the authentication cookie (`token`) with the request.
+
+As a result, the server processes the request as if it were initiated by the authenticated user, without verifying the request's origin or intent.
+
+The application relies solely on the presence of a valid authentication cookie and does not implement any mechanism to distinguish legitimate user actions from forged cross-site requests.
+
+### Impact
+
+An attacker can perform unauthorized actions on behalf of an authenticated user, including:
+
+- Modifying user profile information (e.g., username)  
+- Triggering unintended state changes without user interaction  
+- Exploiting user trust in authenticated sessions  
+
+This may lead to:
+
+- Account manipulation  
+- Loss of data integrity  
+- Potential chaining with other vulnerabilities for further exploitation  
+
+### Proof of Concept (PoC)
+
+Malicious HTML page hosted on a different origin:
+
+```html
+<form action="http://127.0.0.1:3000/profile" method="POST">
+  <input type="hidden" name="username" value="pwnedByCSRF" />
+</form>
+
+<script>
+  document.forms[0].submit();
+</script>
+
+```
+Steps to reproduce:
+
+1. Log in to the application using a valid account.
+2. Open the malicious HTML page in the same browser (different tab or origin).
+3. The page automatically submits the request to `/profile`.
+4. Observe that the username is successfully changed to `pwnedByCSRF`.
+
+Observed behavior:
+
+- The request is accepted (HTTP 200 OK)
+- The username is modified without user consent
+- The browser automatically includes the authentication cookie
+
+This confirms that the application is vulnerable to CSRF.
+
+### Technical Analysis
+
+The application does not implement standard CSRF protections:
+
+- No CSRF token is required or validated
+- No origin or referer validation is enforced
+- Authentication relies solely on cookies, which are automatically included by the browser
+
+Because browsers automatically attach cookies to cross-site requests, any external page can trigger authenticated actions if no additional validation is implemented.
+
+### Root Cause
+
+- Missing CSRF protection mechanism
+- Lack of request origin validation
+- Reliance on cookie-based authentication without additional safeguards
+
+### Remediation
+
+Implement proper CSRF protections for all state-changing endpoints:
+
+- Use anti-CSRF tokens and validate them on the server
+- Enforce `SameSite=Strict` or `SameSite=Lax` on authentication cookies
+- Validate `Origin` and/or `Referer` headers for sensitive requests
+- Avoid relying solely on cookies for authentication without additional verification
+### References
+
+- OWASP Top 10: A01:2021 – Broken Access Control
+- CWE-352 – Cross-Site Request Forgery (CSRF)
+- OWASP CSRF Prevention Cheat Sheet
+
+---
+
+### F-023 — Insecure Password Reset Mechanism Allows Account Takeover via Security Question Brute Force
+
+**Severity:** High  
+**OWASP Top 10:** A07:2021 – Identification and Authentication Failures  
+**CWE:** CWE-640 – Weak Password Recovery Mechanism for Forgotten Password  
+**Affected Component:** POST /rest/user/reset-password  
+
+### Description
+
+The `/rest/user/reset-password` endpoint is vulnerable to an insecure password reset mechanism. The application relies on security questions for identity verification but does not implement sufficient protections against brute-force attacks.
+
+Testing confirmed that an attacker can repeatedly submit different answers to the security question without encountering account lockout, rate limiting, or additional verification controls. Using automated fuzzing techniques, the correct answer to the security question was identified, allowing unauthorized password reset for another user account.
+
+The application does not enforce restrictions on the number of attempts and relies solely on knowledge-based authentication, which can be systematically guessed.
+
+### Impact
+
+An attacker can reset the password of another user account and gain unauthorized access.
+
+Potential risks include:
+
+- Full account takeover  
+- Unauthorized access to user data  
+- Loss of account integrity  
+- Potential lateral movement if credentials are reused  
+
+This vulnerability enables attackers to compromise accounts without prior authentication.
+
+### Proof of Concept (PoC)
+
+Request:
+
+```http
+POST /rest/user/reset-password HTTP/1.1
+Host: 127.0.0.1:3000
+Content-Type: application/json
+
+{
+  "email":"jim@juice-sh.op",
+  "answer":"Samuel",
+  "new":"33baobao",
+  "repeat":"33baobao"
+}
+```
+Observed response:
+```
+HTTP/1.1 200 OK
+```
+
+The password for user `jim@juice-sh.op` was successfully reset after identifying the correct answer through repeated attempts.
+### Technical Analysis
+
+The application implements password reset using security questions but lacks essential protections:
+
+- No rate limiting on reset attempts
+- No account lockout after multiple failed attempts
+- No CAPTCHA or secondary verification
+- Unlimited guessing of security question answers
+
+This allows attackers to use automated tools (e.g., fuzzers) to brute-force the answer and bypass authentication.
+
+### Root Cause
+
+- Reliance on weak knowledge-based authentication
+- Missing brute-force protection mechanisms
+- Lack of rate limiting and account lockout controls
+
+### Remediation
+
+- Implement rate limiting on password reset attempts
+- Introduce account lockout after repeated failed attempts
+- Replace security questions with secure reset mechanisms (e.g., email-based reset tokens)
+- Add CAPTCHA or multi-factor verification for password reset workflows
+- Monitor and alert on suspicious password reset activity
+
+### References
+
+- OWASP Top 10: A07:2021 – Identification and Authentication Failures
+- CWE-640 – Weak Password Recovery Mechanism for Forgotten Password
+- OWASP Authentication Cheat Sheet
+
+---
 
 
 ## ** 5. Observations **

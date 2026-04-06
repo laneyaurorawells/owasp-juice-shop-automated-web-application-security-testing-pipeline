@@ -3,24 +3,24 @@
 
 ### **Phase 1: Information Gathering**
 
-| Activity | Tool | Command/Details | 
-|:---|:---|:---|
-| Port Scanning | Nmap | `nmap -sV -p 3000 -A localhost` | 
-| Full Port Scan | N/A | Skipped - target known to run on port 3000 only |
-| Directory Enumeration | FFuf | `ffuf -u http://localhost:3000/FUZZ -w ../SecLists/Discovery/Web-Content/common.txt -o ffuf_results.json` | 
-| Results Analysis | jq | `cat ffuf_results.json \| jq '.results[] \| select(.status==200) \| select(.length!=75055).url'` | 
-| Spidering | ZAP | ZAP automated spider |
-| Content Discovery | Burp Suite Pro | Content Discovery |
-| Results Validation | curl | `curl -I http://localhost:3000/ftp` (example) | 
-| Subdomain Enumeration | N/A | Skipped (local environment) |
-| Manual Module Walkthrough | Browser + Burp | Explored by module: Registration/Login/Password/2FA, Profile/Account Management, Product Browsing/Search, Basket/Checkout, Contact/Company pages, Admin Section|
-| JS File Review | Browser DevTools + Link Finder| Inspected all `.js` files in Sources tab to identify hidden paths and potential HTTP requests |
-| API Endpoint Discovery | Burp History | Analyzed Burp history from manual exploration and JS-triggered requests; identified API endpoints |
-| Dependency Manifest Analysis | Manual | Retrieved and analyzed `package.json` from target |
-| Dependency Version Inventory | Manual | Identified all production dependencies and versions from manifest |
-| Known Vulnerability Research | Manual | Researched CVEs for critical dependencies  |
-| WAF/Rate Limit Testing | Manual | Tried 5 failed logins, no lockout; rapid requests, no IP ban |
-| Logging/Audit Check | Manual | Checked response headers, error messages; no indication of logging |
+| Activity                     | Tool                           | Command/Details                                                                                                                                                 |     |
+| :--------------------------- | :----------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| Port Scanning                | Nmap                           | `nmap -sV -p 3000 -A localhost`                                                                                                                                 |     |
+| Full Port Scan               | N/A                            | Skipped - target known to run on port 3000 only                                                                                                                 |     |
+| Directory Enumeration        | FFuf                           | `ffuf -u http://localhost:3000/FUZZ -w ../SecLists/Discovery/Web-Content/common.txt -o ffuf_results.json`                                                       |     |
+| Results Analysis             | jq                             | `cat ffuf_results.json \| jq '.results[] \| select(.status==200) \| select(.length!=75055).url'`                                                                |     |
+| Spidering                    | ZAP                            | ZAP automated spider                                                                                                                                            |     |
+| Content Discovery            | Burp Suite Pro                 | Content Discovery                                                                                                                                               |     |
+| Results Validation           | curl                           | `curl -I http://localhost:3000/ftp` (example)                                                                                                                   |     |
+| Subdomain Enumeration        | N/A                            | Skipped (local environment)                                                                                                                                     |     |
+| Manual Module Walkthrough    | Browser + Burp                 | Explored by module: Registration/Login/Password/2FA, Profile/Account Management, Product Browsing/Search, Basket/Checkout, Contact/Company pages, Admin Section |     |
+| JS File Review               | Browser DevTools + Link Finder | Inspected all `.js` files in Sources tab to identify hidden paths and potential HTTP requests                                                                   |     |
+| API Endpoint Discovery       | Burp History                   | Analyzed Burp history from manual exploration and JS-triggered requests; identified API endpoints                                                               |     |
+| Dependency Manifest Analysis | Manual                         | Retrieved and analyzed `package.json` from target                                                                                                               |     |
+| Dependency Version Inventory | Manual                         | Identified all production dependencies and versions from manifest                                                                                               |     |
+| Known Vulnerability Research | Manual                         | Researched CVEs for critical dependencies                                                                                                                       |     |
+| WAF/Rate Limit Testing       | Manual                         | Tried 5 failed logins, no lockout; rapid requests, no IP ban                                                                                                    |     |
+| Logging/Audit Check          | Manual                         | Checked response headers, error messages; no indication of logging                                                                                              |     |
 
 ### **Phase 2: Lightweight Testing**
 
@@ -79,6 +79,11 @@
 | Method Tampering                                | ❌      | N/A                                                                           |
 | SQLI                                            | ✅      | "email":"rrshanshan@gmail.com AND 1=1 -- ", Account still created             |
 
+#### Request 4: POST /rest/user/reset-password
+| Test                                        | Result | Suspicious Notes                              |
+| :------------------------------------------ | :----- | :-------------------------------------------- |
+| brute force the answer of security question | ✅      | successfully reset the password and login in  |
+
 
 #### Module: User Account Management
 
@@ -122,7 +127,7 @@
 | username with special characters (`Hello 世界 😊 🚀`)                             | ❌      | N/A                                                             |
 | username super long                                                             | ✅      | Oversized JWT, Cause HTTP `431 Request Header Fields Too Large` |
 | craft username as ````<br>");users=null;\\")<br>```` after static code analysis | ✅      | The chatbot no longer replies                                   |
-| CSRF check                                                                      | ❌      | N/A                                                             |
+| CSRF check                                                                      | ✅      | CSRF found                                                      |
 | Content-Type: application/json                                                  | ✅      | return 200 ok                                                   |
 | Without Token Cookie (logout)                                                   | ✅      | Logout Does Not Revoke Authentication Token                     |
 | mass assignment                                                                 | ❌      | N/A                                                             |
